@@ -63,3 +63,7 @@ Quick start is above. For a real deployment you'll also need: The details below 
 **Private File Signed Download: Storage**
 - **Private File Signed Download:** Create the bucket with the right ACL/region up front (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
 - **Private File Signed Download:** Presigned URLs expire — set the shortest workable lifetime. Persistent objects bill by GB·month; set a TTL/lifecycle so unused blobs are reclaimed.
+
+## Further reading
+
+- [Node.js Export Files: Attachment Filename and Content-Disposition for Signed Object URLs](docs/node-js-export-files-attachment-filename-and-cont-dm0hc.md)
