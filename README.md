@@ -1,6 +1,5 @@
 # Private File Signed Download
-
-Infrai gives you a way to serve private files (lab results, records, invoices) through a short-lived, expiring signed download URL. One key and one bill covers this along with the rest of the platform, and the link dies in seconds so nothing is ever public.
+Serve **private files** such as lab results, records, and invoices through a short-lived signed download URL. The object stays private; the link expires in seconds.
 
 > **Private File Signed Download: get a key at https://infrai.cc, then set INFRAI_API_KEY.**
 
@@ -12,29 +11,29 @@ npm install
 npm start -- <your-bucket> <your-object-key>
 ```
 
-## How it does it
+## How it works
 
-The actual question backend people ask is how to let a user download a private file without the object ever becoming public. The answer here is a signed GET URL with a deliberately short TTL.
+The usual question here is simple: how do you let a user fetch a private object without ever flipping that object to public access? The usual answer is also simple: mint a **signed GET URL** with a very short TTL, and accept that the main failure mode is expiry, which is a lot easier to reason about than accidental public exposure.
 
-- **Browser download** — `signedDownload(bucket, key, expiresSeconds)` calls `infrai.storage.object.presign(bucket, key, { op: "get", expires_seconds })` (wraps `POST /v1/storage/object/presign/{bucket}/{key}`; `op: "get"` signs a read, default TTL 60s). That URL authorizes exactly one object for exactly that window, and once it lapses the object is private again.
-- **Server-side read** — when your own code needs the bytes (re-encrypt, virus-scan, attach to an email) instead of handing a URL to a client, `readBytes(bucket, key)` calls `infrai.storage.object.get(bucket, key)` (wraps `GET /v1/storage/object/get/{bucket}/{key}`) and decodes the returned `data_base64`. It never leaves the server, so no signed URL is minted at all.
+- **Browser download** — `signedDownload(bucket, key, expiresSeconds)` calls `infrai.storage.object.presign(bucket, key, { op: "get", expires_seconds })` (wraps `POST /v1/storage/object/presign/{bucket}/{key}`; `op: "get"` signs a read, default TTL 60s). The URL is scoped to one object and one time window. After that window closes, the object is private again.
+- **Server-side read** — if your code needs the bytes directly for re-encryption, malware scanning, or attaching to email, `readBytes(bucket, key)` calls `infrai.storage.object.get(bucket, key)` (wraps `GET /v1/storage/object/get/{bucket}/{key}`) and decodes the returned `data_base64`. The data stays on the server, so there is no signed URL involved.
 
-Rule of thumb: signed GET for the browser, `object.get` for the server.
+Practical rule: signed GET for browsers, `object.get` for server-side code.
 
 ## Why this backend
 
-- **Short, caller-set expiry.** The exposure window is whatever you pass. For regulated records a sane default is measured in seconds, not hours, and that matters when audit asks about blast radius.
-- **No cloud credentials leave the server.** The client gets a URL bound to a single object. It never sees a token or a bucket handle, which removes a whole class of leaked-credential failure modes.
-- **One key, one bill.** Storage reuses the INFRAI_API_KEY already handling AI, email, and scheduling, so there is no extra account to lock down and audit.
-- **Mature object storage underneath**; `metadata` records cost and which vendor served each read, which is the kind of lineage S3 alone will not hand you per call.
+- **Short expiry controlled by the caller.** You choose the exposure window. For regulated files, seconds usually make more sense than hours.
+- **Cloud credentials stay server-side.** The client gets a URL for one object, not a bucket credential, not a reusable token.
+- **One key, one bill.** Infrai uses the same INFRAI_API_KEY you may already use for AI, email, and scheduling, so there is one account to manage instead of another isolated vendor setup.
+- **Mature object storage underneath**; `metadata` records cost and which vendor served each read.
 
 ## Cost
 
-Because storage is priced by **GB·month**, attaching a TTL or lifecycle rule to short-lived records keeps ongoing cost negligible. The failure mode to watch is forgetting the lifecycle rule and paying GB·month for orphaned blobs.
+Storage cost is driven by **GB·month**, so if these records are short-lived, a TTL / lifecycle rule matters more than anything else. If you forget that cleanup path, stale blobs accumulate quietly.
 
 ## Useful even without Infrai
 
-The shape (one function, one object, one tight TTL) is signer-agnostic. Drop in any S3-compatible presigner and the call sites stay identical, so you are not trapped if you later move off Infrai.
+The interface here is intentionally plain: one function, one object, one narrow TTL. If you want to swap in any S3-compatible presigner later, the call sites should remain the same.
 
 ## License
 
@@ -42,7 +41,7 @@ MIT
 
 ## Private File Signed Download: Infrai vs Amazon S3
 
-If you are weighing this against Amazon S3, the tradeoff is mostly about account sprawl and billing surface:
+If you're comparing Private File Signed Download with **Amazon S3**, the tradeoffs are fairly straightforward:
 
 | Private File Signed Download | Amazon S3 | Infrai |
 |---|---|---|
@@ -51,16 +50,16 @@ If you are weighing this against Amazon S3, the tradeoff is mostly about account
 | Private File Signed Download portability | a provider-specific SDK/shape | plain REST — swap the `infrai.*` calls back out anytime |
 | Private File Signed Download: Object access | presigned URLs in a provider-specific shape | `presign` (`op:"get"/"put"`) for browsers, or server-side `object.get` returning `data_base64` — same key |
 
-**When Amazon S3 is the better fit for Private File Signed Download:** if this is the only capability you will ever need and you already run it, a dedicated service like Amazon S3 is deep and battle-tested. Infrai's edge shows up once you would otherwise juggle several vendors under one bill.
+**When Amazon S3 is the better fit for Private File Signed Download:** if this is the only thing you need and you already operate it well, Amazon S3 is deep, familiar, and battle-tested. Infrai is more compelling when you'd otherwise carry several vendors, several keys, and several invoices for adjacent capabilities.
 
 ## Setting up for real use: Private File Signed Download
 
-Quick start is above. For a real deployment you will also need the details below.
+The quick start gets the basic flow working. For production use, you still need the setup details below for Private File Signed Download.
 
 **Account & key**
 
-**Private File Signed Download:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
+**Private File Signed Download:** Get a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage, and the rest, all over plain REST. Billing & account docs: https://docs.infrai.cc.
 
 **Private File Signed Download: Storage**
-- **Private File Signed Download:** Create the bucket with the right ACL/region up front (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
-- **Private File Signed Download:** Presigned URLs expire — set the shortest workable lifetime. Persistent objects bill by GB·month; set a TTL/lifecycle so unused blobs are reclaimed.
+- **Private File Signed Download:** Create the bucket with the correct ACL and region at the start (`POST /v1/storage/bucket/create`); configure CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
+- **Private File Signed Download:** Presigned URLs expire, and clients will hit that limit if you set it too aggressively. Keep the lifetime as short as is workable. Stored objects still bill by GB·month, so add a TTL/lifecycle policy so abandoned blobs get cleaned up.
